@@ -115,6 +115,11 @@ header h1{letter-spacing:.3px}
 @keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes up{from{opacity:0;transform:translateY(1rem)}}
 @media(prefers-reduced-motion:reduce){.splash *{animation:none!important}.ringsvg circle{stroke-dashoffset:0}}
+[hidden]{display:none!important}
+.seg{display:flex;gap:.4rem;margin:.7rem 0 .2rem}
+.seg button{flex:1}
+.seg button.on{background:var(--pri);color:#fff}
+.list button[data-pedit]{padding:.4rem .7rem}
 </style>
 </head>
 <body>
@@ -142,8 +147,9 @@ header h1{letter-spacing:.3px}
   <div class="body">
     <input id="search" type="search" placeholder="🔍 Szukaj produktu…" aria-label="Szukaj produktu">
     <div class="pick" id="pick"></div>
+    <div class="seg" id="seg" hidden></div>
     <div class="row">
-      <div class="grow"><label for="grams">Ilość (g lub ml)</label><input id="grams" type="number" inputmode="decimal" min="0" placeholder="np. 150"></div>
+      <div class="grow"><label for="grams" id="gl">Ilość (g lub ml)</label><input id="grams" type="number" inputmode="decimal" min="0" placeholder="np. 150"></div>
       <button class="main" id="add">Dodaj</button>
     </div>
     <div class="chips" id="chips"></div>
@@ -206,8 +212,11 @@ header h1{letter-spacing:.3px}
       <div class="grow" style="flex-basis:100%"><label for="pn">Nazwa</label><input id="pn" placeholder="np. Skyr naturalny"></div>
       <div class="grow"><label for="pk">kcal / 100 g</label><input id="pk" type="number" inputmode="decimal" min="0"></div>
       <div class="grow"><label for="pp">Białko / 100 g</label><input id="pp" type="number" inputmode="decimal" min="0"></div>
+      <div class="grow"><label for="pu">Jednostka (opcjonalnie)</label><input id="pu" placeholder="np. plaster, kromka"></div>
+      <div class="grow"><label for="pw">Waga 1 sztuki (g)</label><input id="pw" type="number" inputmode="decimal" min="0" placeholder="np. 20"></div>
       <button class="main" id="padd">Zapisz</button>
     </div>
+    <p class="muted">Podaj jednostkę i wagę jednej sztuki (np. plaster = 20 g), a przy dodawaniu wpiszesz „2 plastry” zamiast gramów. Żeby zmienić produkt, kliknij ✎ albo wpisz tę samą nazwę. Wagi plasterków są orientacyjne, więc sprawdź je na opakowaniu.</p>
     <hr class="sep">
     <ul class="list" id="plist"></ul>
   </div>
@@ -234,18 +243,21 @@ header h1{letter-spacing:.3px}
 <script>
 const KEY='kalorie-bialko-v1';
 const DEF_PRODUCTS=[
-['Pierś z kurczaka (surowa)',110,22.5],['Pierś z kurczaka (gotowana)',165,31],['Jajko (całe)',143,12.6],['Ryż biały (suchy)',350,7],['Ryż biały (gotowany)',130,2.7],
-['Makaron (suchy)',360,12.5],['Płatki owsiane',372,13.5],['Chleb pszenny',265,9],['Chleb żytni razowy',230,7],['Mleko 2%',50,3.4],
-['Jogurt naturalny',60,4.3],['Skyr naturalny',63,11],['Twaróg półtłusty',133,18],['Ser żółty',350,25],['Tuńczyk w sosie własnym',100,23],
-['Łosoś (surowy)',208,20],['Wołowina mielona 10%',176,20],['Ziemniaki',77,2],['Banan',89,1.1],['Jabłko',52,0.3],
-['Masło orzechowe',600,25],['Oliwa z oliwy',884,0],['Masło',735,0.7],['Odżywka białkowa WPC',400,78],['Brokuły',34,2.8]
+['Pierś z kurczaka (surowa)',110,22.5],['Pierś z kurczaka (gotowana)',165,31],['Jajko (całe)',143,12.6,'sztuka',60],['Ryż biały (suchy)',350,7],['Ryż biały (gotowany)',130,2.7],
+['Makaron (suchy)',360,12.5],['Płatki owsiane',372,13.5],['Chleb pszenny',265,9,'kromka',35],['Chleb żytni razowy',230,7,'kromka',40],['Mleko 2%',50,3.4],
+['Jogurt naturalny',60,4.3],['Skyr naturalny',63,11],['Twaróg półtłusty',133,18],['Ser żółty',350,25,'plaster',20],['Tuńczyk w sosie własnym',100,23],
+['Łosoś (surowy)',208,20],['Wołowina mielona 10%',176,20],['Ziemniaki',77,2],['Banan',89,1.1,'sztuka',120],['Jabłko',52,0.3,'sztuka',180],
+['Masło orzechowe',600,25,'łyżka',15],['Oliwa z oliwy',884,0,'łyżka',10],['Masło',735,0.7],['Odżywka białkowa WPC',400,78,'miarka',30],['Brokuły',34,2.8],
+['Szynka drobiowa',100,18,'plaster',10],['Szynka wieprzowa',120,19,'plaster',15],['Salami',430,22,'plaster',5]
 ];
+const NEWN=['Szynka drobiowa','Szynka wieprzowa','Salami'];
 const uid=()=>Math.random().toString(36).slice(2,9);
 let S=load();
 function load(){
-  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.goals){d.notes=d.notes||{};return d}}catch(e){}
-  return {goals:{kcal:2200,protein:140},products:DEF_PRODUCTS.map(p=>({id:uid(),name:p[0],kcal:p[1],protein:p[2]})),log:{},notes:{}};
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.goals){d.notes=d.notes||{};return migrate(d)}}catch(e){}
+  return {goals:{kcal:2200,protein:140},products:DEF_PRODUCTS.map(p=>({id:uid(),name:p[0],kcal:p[1],protein:p[2],unit:p[3]||'',pg:p[4]||0})),log:{},notes:{},v:2};
 }
+function migrate(d){if(d.v>=2)return d;d.v=2;DEF_PRODUCTS.forEach(p=>{const f=d.products.find(x=>x.name===p[0]);if(f){if(p[4]&&!f.pg){f.unit=p[3];f.pg=p[4]}}else if(NEWN.includes(p[0]))d.products.push({id:uid(),name:p[0],kcal:p[1],protein:p[2],unit:p[3],pg:p[4]})});return d}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
@@ -253,7 +265,9 @@ const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const r1=n=>Math.round(n*10)/10;
 let sel=dkey(new Date());
 let view=new Date();view.setDate(1);
-let picked=null;
+let picked=null,mode='g';
+const fmt=n=>String(n).replace('.',',');
+const curP=()=>S.products.find(x=>x.id===picked);
 
 function totals(k){const e=S.log[k]||[];return{kcal:e.reduce((a,b)=>a+b.kcal,0),protein:e.reduce((a,b)=>a+b.protein,0),n:e.length}}
 
@@ -289,23 +303,36 @@ function renderDay(){
   $('pBar').style.width=Math.min(100,t.protein/G.protein*100||0)+'%';
   $('mk').classList.toggle('over',kl<0);
   const e=S.log[sel]||[];
-  $('entries').innerHTML=e.map(x=>`<li><div class="n">${esc(x.name)}<div class="s">${x.g?x.g+' g · ':''}${Math.round(x.kcal)} kcal · ${r1(x.protein)} g białka</div></div><button class="x" data-del="${x.id}" aria-label="Usuń wpis">✕</button></li>`).join('');
+  $('entries').innerHTML=e.map(x=>`<li><div class="n">${esc(x.name)}<div class="s">${x.lab?x.lab+' · ':x.g?x.g+' g · ':''}${Math.round(x.kcal)} kcal · ${r1(x.protein)} g białka</div></div><button class="x" data-del="${x.id}" aria-label="Usuń wpis">✕</button></li>`).join('');
   $('noEntries').style.display=e.length?'none':'block';
 }
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function renderPick(){
   const q=$('search').value.trim().toLowerCase();
   const l=S.products.filter(p=>p.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
-  $('pick').innerHTML=l.map(p=>`<button data-p="${p.id}" class="${picked===p.id?'on':''}"><span>${esc(p.name)}</span><span>${p.kcal} kcal · ${p.protein} g</span></button>`).join('')||'<span class="muted">Brak takiego produktu. Dodaj go w kafelku „Moje produkty”.</span>';
-  preview();
+  $('pick').innerHTML=l.map(p=>`<button data-p="${p.id}" class="${picked===p.id?'on':''}"><span>${esc(p.name)}</span><span>${p.kcal} kcal · ${p.protein} g${p.pg>0?' · '+esc(p.unit||'szt.'):''}</span></button>`).join('')||'<span class="muted">Brak takiego produktu. Dodaj go w kafelku „Moje produkty”.</span>';
+  setMode();preview();
+}
+function setMode(){
+  const p=curP(),pc=!!(p&&p.pg>0);
+  if(!pc)mode='g';
+  $('seg').hidden=!pc;
+  if(pc)$('seg').innerHTML=`<button data-m="pc" class="${mode==='pc'?'on':''}">${esc(p.unit||'szt.')} (${p.pg} g)</button><button data-m="g" class="${mode==='g'?'on':''}">gramy</button>`;
+  $('gl').textContent=mode==='pc'?`Liczba sztuk: ${p.unit||'szt.'}`:'Ilość (g lub ml)';
+  $('grams').placeholder=mode==='pc'?'np. 2':'np. 150';
+  const ch=mode==='pc'?[[0.5,'½'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']]:[50,100,150,200,250].map(g=>[g,g+' g']);
+  $('chips').innerHTML=ch.map(c=>`<button data-g="${c[0]}">${c[1]}</button>`).join('');
 }
 function preview(){
-  const p=S.products.find(x=>x.id===picked),g=parseFloat($('grams').value);
-  $('prev2').textContent=p&&g>0?`${p.name}: ${Math.round(p.kcal*g/100)} kcal, ${r1(p.protein*g/100)} g białka`:(p?'Wpisz ilość w gramach.':'Wybierz produkt z listy.');
+  const p=curP(),v=parseFloat($('grams').value);
+  if(!p){$('prev2').textContent='Wybierz produkt z listy.';return}
+  if(!(v>0)){$('prev2').textContent=mode==='pc'?`Wpisz liczbę sztuk (1 ${p.unit} = ${p.pg} g).`:'Wpisz ilość w gramach.';return}
+  const g=mode==='pc'?v*p.pg:v;
+  $('prev2').textContent=(mode==='pc'?fmt(v)+' × '+p.unit+' = '+r1(g)+' g → ':'')+Math.round(p.kcal*g/100)+' kcal, '+r1(p.protein*g/100)+' g białka';
 }
 function renderProducts(){
   $('prodSub').textContent=S.products.length+' produktów';
-  $('plist').innerHTML=[...S.products].sort((a,b)=>a.name.localeCompare(b.name,'pl')).map(p=>`<li><div class="n">${esc(p.name)}<div class="s">${p.kcal} kcal · ${p.protein} g białka</div></div><button class="x" data-pdel="${p.id}" aria-label="Usuń produkt">✕</button></li>`).join('');
+  $('plist').innerHTML=[...S.products].sort((a,b)=>a.name.localeCompare(b.name,'pl')).map(p=>`<li><div class="n">${esc(p.name)}<div class="s">${p.kcal} kcal · ${p.protein} g białka${p.pg>0?' · 1 '+esc(p.unit||'szt.')+' = '+p.pg+' g':''}</div></div><button data-pedit="${p.id}" aria-label="Edytuj produkt">✎</button><button class="x" data-pdel="${p.id}" aria-label="Usuń produkt">✕</button></li>`).join('');
 }
 function renderAll(){renderCal();renderDay();renderPick();renderProducts();$('gk').value=S.goals.kcal;$('gp').value=S.goals.protein}
 
@@ -314,18 +341,19 @@ $('prev').onclick=()=>{view.setMonth(view.getMonth()-1);renderCal()};
 $('next').onclick=()=>{view.setMonth(view.getMonth()+1);renderCal()};
 function shift(n){const d=new Date(sel+'T12:00:00');d.setDate(d.getDate()+n);sel=dkey(d);view=new Date(d.getFullYear(),d.getMonth(),1);renderCal();renderDay()}
 $('dprev').onclick=()=>shift(-1);$('dnext').onclick=()=>shift(1);
-$('chips').innerHTML=[50,100,150,200,250].map(g=>`<button data-g="${g}">${g} g</button>`).join('');
 $('chips').onclick=e=>{const b=e.target.closest('[data-g]');if(b){$('grams').value=b.dataset.g;preview()}};
 $('today').onclick=()=>{sel=dkey(new Date());view=new Date();view.setDate(1);renderCal();renderDay()};
 $('search').oninput=renderPick;
 $('grams').oninput=preview;
-$('pick').onclick=e=>{const b=e.target.closest('[data-p]');if(b){picked=b.dataset.p;renderPick();$('grams').focus()}};
+$('seg').onclick=e=>{const b=e.target.closest('[data-m]');if(b){mode=b.dataset.m;$('grams').value='';renderPick()}};
+$('pick').onclick=e=>{const b=e.target.closest('[data-p]');if(b){picked=b.dataset.p;const pp=curP();mode=pp&&pp.pg>0?'pc':'g';$('grams').value='';renderPick();$('grams').focus()}};
 function push(x){(S.log[sel]=S.log[sel]||[]).push({id:uid(),...x});save();renderCal();renderDay()}
 $('add').onclick=()=>{
-  const p=S.products.find(x=>x.id===picked),g=parseFloat($('grams').value);
+  const p=curP(),v=parseFloat($('grams').value);
   if(!p){$('prev2').textContent='Najpierw wybierz produkt z listy.';return}
-  if(!(g>0)){$('prev2').textContent='Wpisz ilość większą od zera.';return}
-  push({name:p.name,g,kcal:p.kcal*g/100,protein:p.protein*g/100});
+  if(!(v>0)){$('prev2').textContent='Wpisz ilość większą od zera.';return}
+  const pc=mode==='pc'&&p.pg>0,g=pc?v*p.pg:v;
+  push({name:p.name,g:r1(g),lab:pc?fmt(v)+' × '+(p.unit||'szt.')+' ('+r1(g)+' g)':'',kcal:p.kcal*g/100,protein:p.protein*g/100});
   $('grams').value='';preview();
 };
 $('grams').onkeydown=e=>{if(e.key==='Enter')$('add').click()};
@@ -339,15 +367,20 @@ $('entries').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;S.l
 $('padd').onclick=()=>{
   const n=$('pn').value.trim(),k=parseFloat($('pk').value),p=parseFloat($('pp').value);
   if(!n||isNaN(k)||isNaN(p)){alert('Podaj nazwę, kalorie i białko na 100 g.');return}
-  const id=uid();S.products.push({id,name:n,kcal:k,protein:p});picked=id;save();
-  $('pn').value=$('pk').value=$('pp').value='';renderPick();renderProducts();
+  const u=$('pu').value.trim(),w=parseFloat($('pw').value);
+  if(u&&!(w>0)){alert('Podaj wagę jednej sztuki w gramach.');return}
+  const pg=u?w:0;
+  let f=S.products.find(x=>x.name.toLowerCase()===n.toLowerCase());
+  if(f){f.name=n;f.kcal=k;f.protein=p;f.unit=u;f.pg=pg}else{f={id:uid(),name:n,kcal:k,protein:p,unit:u,pg};S.products.push(f)}
+  picked=f.id;mode=pg?'pc':'g';save();
+  $('pn').value=$('pk').value=$('pp').value=$('pu').value=$('pw').value='';renderPick();renderProducts();toast('Zapisano: '+n);
 };
-$('plist').onclick=e=>{const b=e.target.closest('[data-pdel]');if(!b)return;if(!confirm('Usunąć ten produkt z listy? Stare wpisy zostaną.'))return;S.products=S.products.filter(p=>p.id!==b.dataset.pdel);if(picked===b.dataset.pdel)picked=null;save();renderPick();renderProducts()};
+$('plist').onclick=e=>{const ed=e.target.closest('[data-pedit]');if(ed){const p=S.products.find(x=>x.id===ed.dataset.pedit);if(p){$('pn').value=p.name;$('pk').value=p.kcal;$('pp').value=p.protein;$('pu').value=p.unit||'';$('pw').value=p.pg||'';$('pn').scrollIntoView({behavior:'smooth',block:'center'});$('pn').focus()}return}const b=e.target.closest('[data-pdel]');if(!b)return;if(!confirm('Usunąć ten produkt z listy? Stare wpisy zostaną.'))return;S.products=S.products.filter(p=>p.id!==b.dataset.pdel);if(picked===b.dataset.pdel)picked=null;save();renderPick();renderProducts()};
 function setGoals(){const k=parseFloat($('gk').value),p=parseFloat($('gp').value);if(k>0)S.goals.kcal=k;if(p>0)S.goals.protein=p;save();renderCal();renderDay()}
 $('gk').onchange=setGoals;$('gp').onchange=setGoals;
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='kalorie-kopia-'+dkey(new Date())+'.json';a.click()};
 $('imp').onclick=()=>$('file').click();
-$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.goals||!d.products||!d.log)throw 0;if(!confirm('Zastąpić obecne dane danymi z kopii?'))return;S=d;S.notes=S.notes||{};save();renderAll()}catch(x){alert('To nie jest poprawny plik kopii.')}};r.readAsText(f);e.target.value=''};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.goals||!d.products||!d.log)throw 0;if(!confirm('Zastąpić obecne dane danymi z kopii?'))return;S=migrate(d);S.notes=S.notes||{};save();renderAll()}catch(x){alert('To nie jest poprawny plik kopii.')}};r.readAsText(f);e.target.value=''};
 
 $('dows').innerHTML=['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(d=>`<div class="dow">${d}</div>`).join('');
 const fired=new Set();
